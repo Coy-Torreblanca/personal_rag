@@ -9,11 +9,11 @@
 services:
   postgres:
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "${BIND_ADDRESS:-127.0.0.1}:${DB_PORT:-5432}:5432"
 
   redis:
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "${BIND_ADDRESS:-127.0.0.1}:${REDIS_PORT:-6379}:6379"
 
   workers:
     environment:

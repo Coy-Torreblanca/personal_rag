@@ -93,7 +93,7 @@ services:
       COHERE_API_KEY: ${COHERE_API_KEY}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
     ports:
-      - "8000:8000"
+      - "${BIND_ADDRESS:-127.0.0.1}:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -114,7 +114,7 @@ services:
       NEXT_PUBLIC_USER_ID: ${NEXT_PUBLIC_USER_ID:-c06ed70c-b7bd-45a4-d0d7-0a978d44d956}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
     ports:
-      - "3000:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:3000:3000"
     depends_on:
       - api
     networks:
