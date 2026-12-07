@@ -1,0 +1,117 @@
+"""The login check: only a valid Cloudflare Access token gets through."""
+
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
+from src.access import RequireAccess, access_settings
+
+TEAM = "https://team.example.com"
+AUD = "this-application"
+KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def token(key=KEY, algorithm="RS256", drop=None, **changes) -> str:
+    now = int(time.time())
+    claims = {"iss": TEAM, "aud": [AUD], "iat": now, "exp": now + 60, **changes}
+    claims.pop(drop, None)
+    return jwt.encode(claims, key, algorithm=algorithm)
+
+
+async def get(headers: dict[str, str]) -> int:
+    app = FastAPI()
+    app.get("/secret")(lambda: {"ok": True})
+    app.add_middleware(
+        RequireAccess,
+        team_domain=TEAM,
+        audience=AUD,
+        key_for=lambda _: KEY.public_key(),
+    )
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        return (await client.get("/secret", headers=headers)).status_code
+
+
+async def test_valid_token_is_let_through():
+    assert await get({"Cf-Access-Jwt-Assertion": token()}) == 200
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Authorization": f"Bearer {token()}"},
+        {"Cf-Access-Jwt-Assertion": "not-a-token"},
+        {"Cf-Access-Jwt-Assertion": token(key=OTHER_KEY)},
+        {"Cf-Access-Jwt-Assertion": token(key="x" * 32, algorithm="HS256")},
+        {"Cf-Access-Jwt-Assertion": token(key=None, algorithm="none")},
+        {"Cf-Access-Jwt-Assertion": token(exp=int(time.time()) - 5)},
+        {"Cf-Access-Jwt-Assertion": token(aud=["another-application"])},
+        {"Cf-Access-Jwt-Assertion": token(iss="https://other.example.com")},
+        {"Cf-Access-Jwt-Assertion": token(drop="exp")},
+    ],
+)
+async def test_anything_else_is_refused(headers):
+    assert await get(headers) == 401
+
+
+def test_the_check_is_on_unless_turned_off():
+    with pytest.raises(RuntimeError):
+        access_settings({})
+    assert access_settings({"API_AUTH": "none"}) is None
+    assert access_settings({"ACCESS_TEAM_DOMAIN": TEAM + "/", "ACCESS_AUD": AUD}) == {
+        "team_domain": TEAM,
+        "audience": AUD,
+    }
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"API_AUTH": "off"},
+        {"ACCESS_TEAM_DOMAIN": TEAM},
+        {"ACCESS_AUD": AUD},
+        {"ACCESS_TEAM_DOMAIN": "team.example.com", "ACCESS_AUD": AUD},
+    ],
+)
+def test_incomplete_settings_stop_the_api(env):
+    with pytest.raises(RuntimeError):
+        access_settings(env)
+
+
+# Imports the real app in a fresh process and calls every route without a token.
+EVERY_ROUTE = """
+import re
+from fastapi.testclient import TestClient
+from src.main import app
+
+client = TestClient(app)
+calls = [("GET", "/"), ("GET", "/health"), ("GET", "/docs"), ("GET", "/openapi.json")]
+for path, operations in app.openapi()["paths"].items():
+    calls += [(m.upper(), re.sub(r"{[^}]+}", "x", path)) for m in operations]
+assert len(calls) > 10, calls
+let_through = [c for c in calls if client.request(*c).status_code != 401]
+assert not let_through, let_through
+"""
+
+
+def test_every_route_of_the_real_app_needs_a_login():
+    env = {k: v for k, v in os.environ.items() if k != "API_AUTH"}
+    env |= {"ACCESS_TEAM_DOMAIN": TEAM, "ACCESS_AUD": AUD}
+    result = subprocess.run(
+        [sys.executable, "-c", EVERY_ROUTE],
+        cwd=Path(__file__).resolve().parents[1],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
