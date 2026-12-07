@@ -61,13 +61,16 @@ not part of this list.
 
 ## Where this differs from the standards
 
-Known on 2026-12-07; fix when the area is reworked.
+A partial list, known on 2026-12-07; fix when the area is reworked.
 
 - Compose and secrets: `.env.prod` sits in the checkout, not under
   `~/.config/ai-services/`; there is no `SERVICE.md` or `RUNBOOK.md`.
 - `docker-compose.yml` has a fallback database password.
 - Ports 8000 and 3000 are not bound to `127.0.0.1`.
-- Python is 3.13; the AI repo pins 3.12.
+- Python: `apps/api` is on 3.13, `apps/workers` and `packages/s3` on 3.11,
+  and `packages/logutil` pins none. The AI repo pins 3.12.
+- There is no `LOG.md`; the hand-off record is "Current state" below and the
+  issues.
 
 ## Current state
 
