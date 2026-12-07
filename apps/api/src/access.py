@@ -22,16 +22,20 @@ from logutil import get_logger
 logger = get_logger(__name__)
 
 HEADER = b"cf-access-jwt-assertion"
+# Logged-in requests handled at once. Idle connections do not count.
+MAX_IN_FLIGHT = 32
 
 # Given a token, the public key that should have signed it.
 KeyFor = Callable[[str], object]
 
 
 def team_keys(team_domain: str) -> KeyFor:
-    """Keys published by the Access team, fetched on first use and cached."""
-    client = jwt.PyJWKClient(
-        f"{team_domain}/cdn-cgi/access/certs", cache_keys=True, lifespan=3600
-    )
+    """Keys published by the Access team, re-read at least hourly.
+
+    Only the published set is cached. PyJWT's per-key cache (``cache_keys``)
+    never expires, so a withdrawn key would stay trusted until restart.
+    """
+    client = jwt.PyJWKClient(f"{team_domain}/cdn-cgi/access/certs", lifespan=3600)
     return lambda token: client.get_signing_key_from_jwt(token).key
 
 
@@ -50,6 +54,7 @@ class RequireAccess:
         self.team_domain = team_domain
         self.audience = audience
         self.key_for = key_for or team_keys(team_domain)
+        self.in_flight = 0
 
     def _valid(self, token: str) -> bool:
         try:
@@ -72,10 +77,17 @@ class RequireAccess:
             return
         token = dict(scope["headers"]).get(HEADER, b"").decode("latin-1")
         # Fetching keys blocks, so the check runs off the event loop.
-        if token and await anyio.to_thread.run_sync(self._valid, token):
-            await self.app(scope, receive, send)
+        if not (token and await anyio.to_thread.run_sync(self._valid, token)):
+            response = JSONResponse({"detail": "Login required"}, status_code=401)
+        elif self.in_flight >= MAX_IN_FLIGHT:
+            response = JSONResponse({"detail": "Too many requests"}, status_code=503)
+        else:
+            self.in_flight += 1
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                self.in_flight -= 1
             return
-        response = JSONResponse({"detail": "Login required"}, status_code=401)
         await response(scope, receive, send)
 
 

@@ -1,5 +1,8 @@
 """The login check: only a valid Cloudflare Access token gets through."""
 
+import asyncio
+import io
+import json
 import os
 import subprocess
 import sys
@@ -12,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from src.access import RequireAccess, access_settings
+from src.access import MAX_IN_FLIGHT, RequireAccess, access_settings, team_keys
 
 TEAM = "https://team.example.com"
 AUD = "this-application"
@@ -86,6 +89,68 @@ def test_the_check_is_on_unless_turned_off():
 def test_incomplete_settings_stop_the_api(env):
     with pytest.raises(RuntimeError):
         access_settings(env)
+
+
+def test_team_keys_come_from_the_team_and_withdrawn_keys_expire(monkeypatch):
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(KEY.public_key()))
+    other = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(OTHER_KEY.public_key()))
+    published = [{**jwk, "kid": "old", "use": "sig"}]
+    urls = []
+
+    def fetch(opener, request, *args, **kwargs):
+        urls.append(request.full_url)
+        return io.BytesIO(json.dumps({"keys": published}).encode())
+
+    clock = [1000.0]
+    monkeypatch.setattr("urllib.request.OpenerDirector.open", fetch)
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+    key_for = team_keys(TEAM)
+    signed = jwt.encode({}, KEY, algorithm="RS256", headers={"kid": "old"})
+
+    assert key_for(signed)
+    assert urls == [f"{TEAM}/cdn-cgi/access/certs"]
+
+    published[:] = [{**other, "kid": "new", "use": "sig"}]
+    clock[0] += 3601
+    with pytest.raises(jwt.PyJWTError):
+        key_for(signed)
+
+
+async def test_requests_beyond_the_cap_are_turned_away():
+    release = asyncio.Event()
+    app = FastAPI()
+
+    @app.get("/slow")
+    async def slow():
+        await release.wait()
+
+    app.add_middleware(
+        RequireAccess,
+        team_domain=TEAM,
+        audience=AUD,
+        key_for=lambda _: KEY.public_key(),
+    )
+    headers = {"Cf-Access-Jwt-Assertion": token()}
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        calls = [
+            asyncio.create_task(client.get("/slow", headers=headers))
+            for _ in range(MAX_IN_FLIGHT + 1)
+        ]
+        done, _ = await asyncio.wait(
+            calls, timeout=10, return_when=asyncio.FIRST_COMPLETED
+        )
+        assert [call.result().status_code for call in done] == [503]
+        release.set()
+        statuses = sorted([(await call).status_code for call in calls])
+        assert statuses == [200] * MAX_IN_FLIGHT + [503]
+        # Finished requests free their places.
+        assert (await client.get("/slow", headers=headers)).status_code == 200
+
+
+def test_compose_leaves_the_check_off_until_the_tunnel_is_deployed():
+    compose = (Path(__file__).resolve().parents[3] / "docker-compose.yml").read_text()
+    assert "API_AUTH: ${API_AUTH:-none}" in compose
 
 
 # Imports the real app in a fresh process and calls every route without a token.

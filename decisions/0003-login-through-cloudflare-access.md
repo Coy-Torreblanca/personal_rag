@@ -17,6 +17,8 @@ HTTPS address with OAuth to connect later.
   only list of who may log in.
 - The API also verifies the Access token on every route (`access.py`). The
   check is on unless `API_AUTH=none`, and incomplete settings stop the API.
+- At most 32 logged-in requests are handled at once. The server's own
+  connection limit is not used: idle connections count against it.
 - `docker-compose.yml` sets `API_AUTH=none` until the tunnel is deployed;
   the deployment change turns it on and removes the published ports.
 - The MCP server is a later feature.
