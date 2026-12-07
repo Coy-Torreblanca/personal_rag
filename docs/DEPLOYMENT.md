@@ -61,6 +61,14 @@ from the dev example, plus production values:
 - `CORS_ALLOWED_ORIGINS` — comma-separated **full origins** the API should
   accept, e.g. `https://app.example.com` (required)
 
+### Which network the ports listen on
+
+Published ports listen on `127.0.0.1` only. The API has no login, so never
+set this to `0.0.0.0`. To reach the site from your other machines, set
+`BIND_ADDRESS` in the env file to this host's Tailscale IP
+(`tailscale ip -4`), and use the same IP in `NEXT_PUBLIC_API_URL` and
+`CORS_ALLOWED_ORIGINS`.
+
 ## Deployment
 
 From the repo root.
