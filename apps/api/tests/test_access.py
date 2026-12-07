@@ -80,7 +80,8 @@ def test_the_check_is_on_unless_turned_off():
 @pytest.mark.parametrize(
     "env",
     [
-        {"API_AUTH": "off"},
+        # Otherwise complete, so only the unknown mode can be the reason.
+        {"API_AUTH": "off", "ACCESS_TEAM_DOMAIN": TEAM, "ACCESS_AUD": AUD},
         {"ACCESS_TEAM_DOMAIN": TEAM},
         {"ACCESS_AUD": AUD},
         {"ACCESS_TEAM_DOMAIN": "team.example.com", "ACCESS_AUD": AUD},
