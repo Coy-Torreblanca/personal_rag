@@ -148,6 +148,49 @@ async def test_requests_beyond_the_cap_are_turned_away():
         assert (await client.get("/slow", headers=headers)).status_code == 200
 
 
+async def test_a_failed_request_frees_its_place():
+    app = FastAPI()
+
+    @app.get("/fail")
+    async def fail():
+        raise ValueError("boom")
+
+    app.get("/ok")(lambda: {"ok": True})
+    app.add_middleware(
+        RequireAccess,
+        team_domain=TEAM,
+        audience=AUD,
+        key_for=lambda _: KEY.public_key(),
+    )
+    headers = {"Cf-Access-Jwt-Assertion": token()}
+    transport = ASGITransport(app=app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        for _ in range(MAX_IN_FLIGHT + 1):
+            assert (await client.get("/fail", headers=headers)).status_code == 500
+        assert (await client.get("/ok", headers=headers)).status_code == 200
+
+
+@pytest.mark.parametrize("headers", [[], [(b"cf-access-jwt-assertion", b"junk")]])
+async def test_a_websocket_without_a_valid_token_is_closed(headers):
+    reached, sent = [], []
+
+    async def inner(scope, receive, send):
+        reached.append(scope)
+
+    async def receive():
+        return {"type": "websocket.connect"}
+
+    async def send(message):
+        sent.append(message)
+
+    check = RequireAccess(
+        inner, team_domain=TEAM, audience=AUD, key_for=lambda _: KEY.public_key()
+    )
+    await check({"type": "websocket", "headers": headers}, receive, send)
+    assert reached == []
+    assert sent == [{"type": "websocket.close", "code": 1008}]
+
+
 def test_compose_leaves_the_check_off_until_the_tunnel_is_deployed():
     compose = (Path(__file__).resolve().parents[3] / "docker-compose.yml").read_text()
     assert "API_AUTH: ${API_AUTH:-none}" in compose
@@ -166,11 +209,22 @@ for path, operations in app.openapi()["paths"].items():
 assert len(calls) > 10, calls
 let_through = [c for c in calls if client.request(*c).status_code != 401]
 assert not let_through, let_through
+
+# CORS wraps the check: the browser's preflight passes and can read a refusal.
+origin = {"Origin": "http://localhost:3000"}
+preflight = client.options(
+    "/api/documents", headers={**origin, "Access-Control-Request-Method": "GET"}
+)
+assert preflight.status_code == 200, preflight.status_code
+refused = client.get("/api/documents", headers=origin)
+assert refused.status_code == 401
+assert refused.headers["access-control-allow-origin"] == origin["Origin"]
 """
 
 
 def test_every_route_of_the_real_app_needs_a_login():
     env = {k: v for k, v in os.environ.items() if k != "API_AUTH"}
+    env["CORS_ALLOWED_ORIGINS"] = "http://localhost:3000"
     env |= {"ACCESS_TEAM_DOMAIN": TEAM, "ACCESS_AUD": AUD}
     result = subprocess.run(
         [sys.executable, "-c", EVERY_ROUTE],

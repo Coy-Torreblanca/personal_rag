@@ -77,7 +77,11 @@ class RequireAccess:
             return
         token = dict(scope["headers"]).get(HEADER, b"").decode("latin-1")
         # Fetching keys blocks, so the check runs off the event loop.
-        if not (token and await anyio.to_thread.run_sync(self._valid, token)):
+        valid = bool(token) and await anyio.to_thread.run_sync(self._valid, token)
+        if not valid and scope["type"] == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+            return
+        if not valid:
             response = JSONResponse({"detail": "Login required"}, status_code=401)
         elif self.in_flight >= MAX_IN_FLIGHT:
             response = JSONResponse({"detail": "Too many requests"}, status_code=503)
