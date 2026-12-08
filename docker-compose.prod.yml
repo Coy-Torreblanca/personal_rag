@@ -74,8 +74,8 @@ services:
 
   # An outbound connection to Cloudflare, which routes the public hostname:
   # /api/* to api:8000, everything else to web:3000. The route is set at
-  # Cloudflare (docs/DEPLOYMENT.md). Only on `edge`, so a changed route
-  # can't reach postgres or redis.
+  # Cloudflare (docs/DEPLOYMENT.md). Only on `edge`, which is isolated, so a
+  # changed route can't reach postgres or redis.
   tunnel:
     image: docker.io/cloudflare/cloudflared:2026.11.0@sha256:b94b96edf2c9c4360f8879c8580cfaa99077f19c849ec595ca2f711b27d4f344
     container_name: 30ai-tunnel
@@ -92,3 +92,6 @@ services:
 networks:
   edge:
     driver: bridge
+    # Podman bridges can otherwise reach each other by IP address.
+    driver_opts:
+      isolate: strict

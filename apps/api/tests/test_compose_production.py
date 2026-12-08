@@ -27,6 +27,11 @@ def test_production_turns_the_login_check_on():
         assert env[name].startswith("${" + name + ":?"), name
 
 
+def test_the_tunnel_network_is_isolated_from_the_others():
+    compose = yaml.safe_load((ROOT / "docker-compose.prod.yml").read_text())
+    assert compose["networks"]["edge"]["driver_opts"] == {"isolate": "strict"}
+
+
 def test_the_tunnel_reaches_only_the_api_and_the_page():
     assert PROD["tunnel"]["networks"] == ["edge"]
     on_edge = {n for n, v in PROD.items() if "edge" in v.get("networks", [])}
