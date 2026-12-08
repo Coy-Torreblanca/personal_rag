@@ -43,7 +43,15 @@ services:
   workers:
     restart: unless-stopped
 
+  # No published ports: the tunnel is the only way in (decisions/0003).
   api:
+    environment:
+      API_AUTH: access
+      ACCESS_TEAM_DOMAIN: ${ACCESS_TEAM_DOMAIN:?set ACCESS_TEAM_DOMAIN in .env.prod}
+      ACCESS_AUD: ${ACCESS_AUD:?set ACCESS_AUD in .env.prod}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?set CORS_ALLOWED_ORIGINS in .env.prod}
+    networks:
+      - edge # added to the base file's network
     restart: unless-stopped
 
   web:
@@ -51,13 +59,39 @@ services:
       context: ./apps/web
       dockerfile: Dockerfile.prod
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required in .env.prod}
+        # Empty: the page calls /api on its own origin, so the login cookie
+        # goes with every request.
+        NEXT_PUBLIC_API_URL: ""
         NEXT_PUBLIC_ENVIRONMENT: production
         NEXT_PUBLIC_ORGANIZATION_ID: ${NEXT_PUBLIC_ORGANIZATION_ID:-70885aed-0503-4656-bb72-368a26758575}
         NEXT_PUBLIC_USER_ID: ${NEXT_PUBLIC_USER_ID:-c06ed70c-b7bd-45a4-d0d7-0a978d44d956}
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required in .env.prod}
+      NEXT_PUBLIC_API_URL: ""
       NEXT_PUBLIC_ENVIRONMENT: production
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required in .env.prod}
+    networks:
+      - edge # added to the base file's network
     restart: unless-stopped
 
+  # An outbound connection to Cloudflare, which routes the public hostname:
+  # /api/* to api:8000, everything else to web:3000. The route is set at
+  # Cloudflare (docs/DEPLOYMENT.md). Only on `edge`, which is isolated, so a
+  # changed route can't reach postgres or redis.
+  tunnel:
+    image: docker.io/cloudflare/cloudflared:2026.11.0@sha256:b94b96edf2c9c4360f8879c8580cfaa99077f19c849ec595ca2f711b27d4f344
+    container_name: 30ai-tunnel
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env.prod}
+    depends_on:
+      - api
+      - web
+    networks:
+      - edge
+    restart: unless-stopped
+
+networks:
+  edge:
+    driver: bridge
+    # Podman bridges can otherwise reach each other by IP address.
+    driver_opts:
+      isolate: strict

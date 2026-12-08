@@ -48,42 +48,45 @@ CORS_ALLOWED_ORIGINS=http://localhost:3000
 `NEXT_PUBLIC_API_URL` and `CORS_ALLOWED_ORIGINS` default to
 `http://localhost:8000` / `http://localhost:3000`; set them to your Tailscale
 IP if you browse the dev site from other machines, e.g.
-`CORS_ALLOWED_ORIGINS=http://100.73.123.10:3000` (comma-separated list
+`CORS_ALLOWED_ORIGINS=http://<tailscale-ip>:3000` (comma-separated list
 allowed, and the API matches full origins exactly).
 
 ### Production
 
 Create a `.env.prod` file in the repo root (gitignored). It needs everything
-from the dev example, plus production values:
+from the dev example except `NEXT_PUBLIC_API_URL`, plus:
 
-- `NEXT_PUBLIC_API_URL` — public URL clients use to reach the API
-  (required; baked into the web build)
-- `CORS_ALLOWED_ORIGINS` — comma-separated **full origins** the API should
-  accept, e.g. `https://app.example.com` (required)
-
-### Which network the ports listen on
-
-Published ports listen on `127.0.0.1` only. The API has no login, so never
-set this to `0.0.0.0`. To reach the site from your other machines, set
-`BIND_ADDRESS` in the env file to this host's Tailscale IP
-(`tailscale ip -4`), and use the same IP in `NEXT_PUBLIC_API_URL` and
-`CORS_ALLOWED_ORIGINS`.
-
-### Login
-
-The API can require a Cloudflare Access login on every route
-(`decisions/0003-login-through-cloudflare-access.md`). Compose passes these
-from the env file:
-
-- `API_AUTH` — `access` turns the check on; `none` turns it off. Compose
-  defaults to `none` until the tunnel is deployed; the API itself defaults
-  to `access`.
+- `CORS_ALLOWED_ORIGINS` — the site's own origin, e.g. `https://files.example.com`
 - `ACCESS_TEAM_DOMAIN` — `https://<team>.cloudflareaccess.com`
 - `ACCESS_AUD` — the Access application's audience tag
+- `TUNNEL_TOKEN` — the token of this host's Cloudflare Tunnel
 
-With the check on, the API does not start without the last two. Don't turn
-it on before the web page is served through the same hostname: a page that
-calls the API directly sends no token and is refused.
+### Reaching the site
+
+Production publishes no port. A Cloudflare Tunnel carries one hostname to the
+containers, and Cloudflare Access is the login
+(`decisions/0003-login-through-cloudflare-access.md`). The API also checks the
+Access token on every route.
+
+Set up once at Cloudflare, in this order, so the hostname is never open:
+
+1. An Access application for the hostname, with a policy that allows only the
+   owner, and managed OAuth on.
+2. A tunnel with these routes, in order:
+   - hostname, path `^/api/` -> `http://api:8000`
+   - hostname -> `http://web:3000`
+   - everything else -> `http_status:404`
+3. A rate-limiting rule for the hostname.
+4. The hostname's origin in the storage bucket's CORS rules (methods `GET`,
+   `PUT`, `HEAD`), so the browser can upload and download.
+5. The hostname's DNS record, pointing at the tunnel.
+
+### Dev ports
+
+Dev publishes its ports on `127.0.0.1` only, with the login check off, so never
+set `BIND_ADDRESS` to `0.0.0.0`. To reach a dev site from your other machines,
+set `BIND_ADDRESS` to this host's Tailscale IP (`tailscale ip -4`), and use the
+same IP in `NEXT_PUBLIC_API_URL` and `CORS_ALLOWED_ORIGINS`.
 
 ## Deployment
 
@@ -114,6 +117,7 @@ podman-compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod
 ### What production changes vs dev
 
 - No bind mounts — containers run the code baked in at build time
+- No published ports; the `tunnel` service is the way in, with login on
 - `web` is built with `apps/web/Dockerfile.prod` (`next build` + `next start`)
   instead of the dev server
 - `ENVIRONMENT=production` on api/workers

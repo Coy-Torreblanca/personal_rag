@@ -19,8 +19,9 @@ HTTPS address with OAuth to connect later.
   check is on unless `API_AUTH=none`, and incomplete settings stop the API.
 - At most 32 logged-in requests are handled at once. The server's own
   connection limit is not used: idle connections count against it.
-- `docker-compose.yml` sets `API_AUTH=none` until the tunnel is deployed;
-  the deployment change turns it on and removes the published ports.
+- `docker-compose.yml` sets `API_AUTH=none` and only the dev override
+  publishes ports. `docker-compose.prod.yml` turns the check on, publishes
+  nothing and runs the tunnel.
 - The MCP server is a later feature.
 
 ## Alternatives

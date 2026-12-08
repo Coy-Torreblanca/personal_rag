@@ -192,7 +192,7 @@ async def test_a_websocket_without_a_valid_token_is_closed(headers):
     assert sent == [{"type": "websocket.close", "code": 1008}]
 
 
-def test_compose_leaves_the_check_off_until_the_tunnel_is_deployed():
+def test_compose_leaves_the_check_off_for_development():
     compose = (Path(__file__).resolve().parents[3] / "docker-compose.yml").read_text()
     assert "API_AUTH: ${API_AUTH:-none}" in compose
 

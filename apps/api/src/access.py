@@ -6,8 +6,7 @@ a request is refused unless that token is signed by the team's keys, is for
 this application, was issued by the team domain and has not expired. Who may
 log in is decided only by the Access policy; emails are not checked here.
 
-``API_AUTH=none`` turns the check off, for development and until the tunnel
-is deployed.
+``API_AUTH=none`` turns the check off, for development only.
 """
 
 from collections.abc import Callable, Mapping
