@@ -92,12 +92,10 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       COHERE_API_KEY: ${COHERE_API_KEY}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
-      # "none" until the tunnel is deployed (decisions/0003).
+      # Off for local development; docker-compose.prod.yml turns it on.
       API_AUTH: ${API_AUTH:-none}
       ACCESS_TEAM_DOMAIN: ${ACCESS_TEAM_DOMAIN:-}
       ACCESS_AUD: ${ACCESS_AUD:-}
-    ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -117,8 +115,6 @@ services:
       NEXT_PUBLIC_ORGANIZATION_ID: ${NEXT_PUBLIC_ORGANIZATION_ID:-70885aed-0503-4656-bb72-368a26758575}
       NEXT_PUBLIC_USER_ID: ${NEXT_PUBLIC_USER_ID:-c06ed70c-b7bd-45a4-d0d7-0a978d44d956}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
-    ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:3000:3000"
     depends_on:
       - api
     networks:

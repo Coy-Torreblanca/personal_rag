@@ -48,6 +48,7 @@ A partial list, known on 2026-12-07; fix when the area is reworked.
 
 ## Current state
 
-- Next: add login, then connect it to Claude the way the AI repo's todo
-  service is (Cloudflare Tunnel and Access).
+- Login (#8): the code is in; the Cloudflare setup is in
+  `docs/DEPLOYMENT.md`, "Reaching the site".
+- Next: connect it to Claude through an MCP server.
 - Open: issues in this repo.
