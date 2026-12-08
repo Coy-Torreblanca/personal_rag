@@ -9,6 +9,7 @@ Environment variables expected:
 - DATABASE_URL: PostgreSQL connection string (default: localhost)
 - REDIS_URL: Redis connection string for Celery broker (default: localhost)
 - BUCKET_NAME: S3/R2 bucket name for document storage
+- API_AUTH, ACCESS_TEAM_DOMAIN, ACCESS_AUD: the login check (see access.py)
 """
 
 import os
@@ -16,6 +17,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .access import RequireAccess, access_settings
 from .auth_routes import router as auth_router
 from .document_routes import router as document_router
 
@@ -33,6 +35,16 @@ app = FastAPI(
     description="AI-powered business intelligence platform — document ingestion, processing, and retrieval API",
     version="0.1.0",
 )
+
+# ---------------------------------------------------------------------------
+# Login
+# ---------------------------------------------------------------------------
+# Added first, so CORS and request logging wrap it and see refusals too.
+access = access_settings(os.environ)
+if access:
+    app.add_middleware(RequireAccess, **access)
+else:
+    logger.warning("API_AUTH=none: requests are not authenticated")
 
 # ---------------------------------------------------------------------------
 # CORS

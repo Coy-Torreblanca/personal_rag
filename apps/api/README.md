@@ -21,6 +21,10 @@ standard database and S3 configuration:
 
 These are configured in ``docker-compose.yml`` at the repository root.
 
+Login: `API_AUTH` (`access`, the default, or `none` for development),
+`ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. Running the API outside compose needs
+`API_AUTH=none` or both of the other two. See `src/access.py`.
+
 ## Semantic Search
 
 The API provides a semantic search endpoint that retrieves documents by

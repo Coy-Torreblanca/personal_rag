@@ -4,6 +4,7 @@ Uses ``pytest`` with ``httpx`` for async test client support and FastAPI's
 ``app.dependency_overrides`` to inject mock database sessions.
 """
 
+import os
 from collections.abc import Generator
 from unittest.mock import MagicMock
 
@@ -13,7 +14,10 @@ from httpx import ASGITransport, AsyncClient
 from sqlmodel import Session as SQLModelSession
 
 from database.session import get_db
-from src.main import app
+
+# Route tests run without a login; test_access.py covers the login check.
+os.environ["API_AUTH"] = "none"
+from src.main import app  # noqa: E402
 
 
 @pytest.fixture

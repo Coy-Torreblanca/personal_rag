@@ -69,6 +69,22 @@ set this to `0.0.0.0`. To reach the site from your other machines, set
 (`tailscale ip -4`), and use the same IP in `NEXT_PUBLIC_API_URL` and
 `CORS_ALLOWED_ORIGINS`.
 
+### Login
+
+The API can require a Cloudflare Access login on every route
+(`decisions/0003-login-through-cloudflare-access.md`). Compose passes these
+from the env file:
+
+- `API_AUTH` — `access` turns the check on; `none` turns it off. Compose
+  defaults to `none` until the tunnel is deployed; the API itself defaults
+  to `access`.
+- `ACCESS_TEAM_DOMAIN` — `https://<team>.cloudflareaccess.com`
+- `ACCESS_AUD` — the Access application's audience tag
+
+With the check on, the API does not start without the last two. Don't turn
+it on before the web page is served through the same hostname: a page that
+calls the API directly sends no token and is refused.
+
 ## Deployment
 
 From the repo root.

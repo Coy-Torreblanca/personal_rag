@@ -1,0 +1,38 @@
+# 0003: Login through Cloudflare Tunnel and Access
+
+- Status: accepted
+- Date: 2026-12-07
+- Decided by: owner (issue #8)
+
+## Context
+
+The web page and API have no login, and cloud-hosted Claude needs a public
+HTTPS address with OAuth to connect later.
+
+## Decision
+
+- A Cloudflare Tunnel carries one hostname to the host. `/api/*` goes to the
+  API and everything else to the web page. No port is published.
+- Cloudflare Access, with managed OAuth, is the login. Its policy is the
+  only list of who may log in.
+- The API also verifies the Access token on every route (`access.py`). The
+  check is on unless `API_AUTH=none`, and incomplete settings stop the API.
+- At most 32 logged-in requests are handled at once. The server's own
+  connection limit is not used: idle connections count against it.
+- `docker-compose.yml` sets `API_AUTH=none` until the tunnel is deployed;
+  the deployment change turns it on and removes the published ports.
+- The MCP server is a later feature.
+
+## Alternatives
+
+- **A second email list in the API:** the owner rejected it. It would have
+  kept access closed if the Access policy were loosened.
+- **Login inside the app:** more security code, and unauthenticated traffic
+  would reach the host.
+- **Tailscale only:** no OAuth, so cloud-hosted Claude could not connect.
+
+## Consequences
+
+- Loosening the Access policy gives whoever it admits full access.
+- Upload and download links go straight to object storage and work for
+  anyone holding them until they expire.
