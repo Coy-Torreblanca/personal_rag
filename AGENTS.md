@@ -50,5 +50,6 @@ A partial list, known on 2026-12-07; fix when the area is reworked.
 
 - Login (#8): the code is in; the Cloudflare setup is in
   `docs/DEPLOYMENT.md`, "Reaching the site".
-- Next: connect it to Claude through an MCP server.
+- MCP server (#16): the code is in `apps/api/src/mcp_server.py`; to connect
+  it in claude.ai see `docs/DEPLOYMENT.md`, "Connecting Claude".
 - Open: issues in this repo.

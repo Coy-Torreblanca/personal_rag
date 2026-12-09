@@ -27,6 +27,12 @@ def test_production_turns_the_login_check_on():
         assert env[name].startswith("${" + name + ":?"), name
 
 
+def test_production_requires_the_owner_ids_the_mcp_server_saves_under():
+    env = PROD["api"]["environment"]
+    for name in ("MCP_ORGANIZATION_ID", "MCP_USER_ID"):
+        assert env[name].startswith("${" + name + ":?"), name
+
+
 def test_the_tunnel_network_is_isolated_from_the_others():
     compose = yaml.safe_load((ROOT / "docker-compose.prod.yml").read_text())
     assert compose["networks"]["edge"]["driver_opts"] == {"isolate": "strict"}

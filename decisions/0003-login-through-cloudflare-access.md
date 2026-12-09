@@ -22,7 +22,7 @@ HTTPS address with OAuth to connect later.
 - `docker-compose.yml` sets `API_AUTH=none` and only the dev override
   publishes ports. `docker-compose.prod.yml` turns the check on, publishes
   nothing and runs the tunnel.
-- The MCP server is a later feature.
+- The MCP server is a later feature (decisions/0004).
 
 ## Alternatives
 

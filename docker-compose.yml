@@ -96,6 +96,9 @@ services:
       API_AUTH: ${API_AUTH:-none}
       ACCESS_TEAM_DOMAIN: ${ACCESS_TEAM_DOMAIN:-}
       ACCESS_AUD: ${ACCESS_AUD:-}
+      # Whose files Claude saves (the MCP server); docker-compose.prod.yml requires them.
+      MCP_ORGANIZATION_ID: ${MCP_ORGANIZATION_ID:-}
+      MCP_USER_ID: ${MCP_USER_ID:-}
     depends_on:
       postgres:
         condition: service_healthy

@@ -50,6 +50,8 @@ services:
       ACCESS_TEAM_DOMAIN: ${ACCESS_TEAM_DOMAIN:?set ACCESS_TEAM_DOMAIN in .env.prod}
       ACCESS_AUD: ${ACCESS_AUD:?set ACCESS_AUD in .env.prod}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?set CORS_ALLOWED_ORIGINS in .env.prod}
+      MCP_ORGANIZATION_ID: ${MCP_ORGANIZATION_ID:?set MCP_ORGANIZATION_ID in .env.prod}
+      MCP_USER_ID: ${MCP_USER_ID:?set MCP_USER_ID in .env.prod}
     networks:
       - edge # added to the base file's network
     restart: unless-stopped

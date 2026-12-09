@@ -3,6 +3,7 @@
 This module initializes the FastAPI application with:
 - CORS middleware configured for the frontend origin
 - Routers for authentication and document management
+- The MCP server for Claude's connector (mcp_server.py)
 - Health check and root endpoints for service discovery
 
 Environment variables expected:
@@ -13,6 +14,8 @@ Environment variables expected:
 """
 
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,6 +23,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .access import RequireAccess, access_settings
 from .auth_routes import router as auth_router
 from .document_routes import router as document_router
+from .mcp_server import mcp
 
 from logutil import get_logger, setup_logging
 from logutil.middleware import add_logging_middleware
@@ -30,7 +34,18 @@ logger = get_logger(__name__)
 
 logger.info("Starting 30ai API server")
 
+# The MCP route (below) needs its session manager running for the app's lifetime.
+mcp_app = mcp.streamable_http_app()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async with mcp.session_manager.run():
+        yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="30ai API",
     description="AI-powered business intelligence platform — document ingestion, processing, and retrieval API",
     version="0.1.0",
@@ -74,6 +89,8 @@ add_logging_middleware(app)
 # ---------------------------------------------------------------------------
 app.include_router(auth_router)
 app.include_router(document_router)
+# Claude's connector: /api/mcp, behind the same login as everything else.
+app.router.routes.extend(mcp_app.routes)
 
 
 @app.get("/")
