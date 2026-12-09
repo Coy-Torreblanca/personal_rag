@@ -60,6 +60,8 @@ from the dev example except `NEXT_PUBLIC_API_URL`, plus:
 - `ACCESS_TEAM_DOMAIN` — `https://<team>.cloudflareaccess.com`
 - `ACCESS_AUD` — the Access application's audience tag
 - `TUNNEL_TOKEN` — the token of this host's Cloudflare Tunnel
+- `MCP_ORGANIZATION_ID` and `MCP_USER_ID` — the organization and user rows that
+  files saved through Claude belong to (the owner's own, as in the web page)
 
 ### Reaching the site
 
@@ -80,6 +82,14 @@ Set up once at Cloudflare, in this order, so the hostname is never open:
 4. The hostname's origin in the storage bucket's CORS rules (methods `GET`,
    `PUT`, `HEAD`), so the browser can upload and download.
 5. The hostname's DNS record, pointing at the tunnel.
+
+### Connecting Claude
+
+The API serves an MCP server at `https://<hostname>/api/mcp`, behind the same
+Access login (`decisions/0004-mcp-server-for-claude.md`). In claude.ai, open
+Settings, Connectors, Add custom connector, and enter that address. The first
+connection sends the owner to the Access login. Nothing else is set up at
+Cloudflare: managed OAuth (step 1) and the `^/api/` route (step 2) cover it.
 
 ### Dev ports
 

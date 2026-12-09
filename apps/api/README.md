@@ -25,6 +25,14 @@ Login: `API_AUTH` (`access`, the default, or `none` for development),
 `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`. Running the API outside compose needs
 `API_AUTH=none` or both of the other two. See `src/access.py`.
 
+## MCP server (Claude's connector)
+
+`src/mcp_server.py` serves MCP at `/api/mcp`, behind the same login. Tools:
+`search_files`, `list_files`, `read_file` and `save_file` (Markdown or text
+only; a name that exists is refused unless `overwrite=true`; there is no
+delete). Saving needs
+`MCP_ORGANIZATION_ID` and `MCP_USER_ID`, the rows the saved files belong to.
+
 ## Semantic Search
 
 The API provides a semantic search endpoint that retrieves documents by
