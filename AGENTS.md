@@ -50,6 +50,8 @@ A partial list, known on 2026-12-07; fix when the area is reworked.
 
 - Login (#8): the code is in; the Cloudflare setup is in
   `docs/DEPLOYMENT.md`, "Reaching the site".
+- After every deploy run `scripts/postdeploy.sh <env-file>` (see
+  `docs/DEPLOYMENT.md`, "After every deploy"); it needs a service token.
 - MCP server (#16): the code is in `apps/api/src/mcp_server.py`; to connect
   it in claude.ai see `docs/DEPLOYMENT.md`, "Connecting Claude".
 - Open: issues in this repo.

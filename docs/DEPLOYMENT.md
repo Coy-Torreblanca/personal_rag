@@ -83,6 +83,34 @@ Set up once at Cloudflare, in this order, so the hostname is never open:
    `PUT`, `HEAD`), so the browser can upload and download.
 5. The hostname's DNS record, pointing at the tunnel.
 
+### After every deploy: post-deploy tests
+
+CI mocks storage, the database and the login, so after each deploy run the
+tests that use the real site (`apps/api/postdeploy/`, issue #21):
+
+```bash
+scripts/postdeploy.sh <env-file>
+```
+
+They upload a random text file and search, list, read, download and delete it
+through the web API, then do the same through the MCP server (including the
+refusals and overwrite). Every file they make starts with `postdeploy-` and is
+removed afterwards, also after a failure. They take about a minute. Never run
+them in CI: they use the real site and a real credential.
+
+The env file lives outside the repo (mode 600) and holds
+`SMOKE_BASE_URL`, `SMOKE_ACCESS_CLIENT_ID` and `SMOKE_ACCESS_CLIENT_SECRET`
+(optionally `SMOKE_ORGANIZATION_ID` and `SMOKE_USER_ID`; otherwise they are
+read from the first stored document).
+
+The login for the tests is a Cloudflare Access service token. To set it up
+once: create a service token (Zero Trust, Access, Service credentials), add a
+policy to the Access application with action Service Auth that includes only
+that token, and keep the client id and secret in the env file. The token is a
+second way in with the owner's full access, including delete, so keep the file
+private and set a one-year expiry. To revoke it, delete the token or remove the
+policy; the site then refuses it again.
+
 ### Connecting Claude
 
 The API serves an MCP server at `https://<hostname>/api/mcp`, behind the same
