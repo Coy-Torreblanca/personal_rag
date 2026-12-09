@@ -218,11 +218,36 @@ async def test_save_uploads_then_processes(storage):
 
 async def test_save_refuses_a_name_that_exists_and_writes_nothing(storage):
     with database(existing=uuid4()):
-        with pytest.raises(ToolError, match="already exists"):
+        with pytest.raises(ToolError, match="overwrite=true"):
             await call("save_file", name="note.md", content="new text")
     storage.upload.assert_not_awaited()
     storage.put.assert_not_awaited()
     storage.process.assert_not_called()
+
+
+async def test_save_with_overwrite_replaces_an_existing_name(storage):
+    saved = document()
+    with database(existing=uuid4()) as db:
+        db.exec.return_value.first.side_effect = [uuid4(), saved]
+        _, result = await call("save_file", name="note.md", content="new", overwrite=True)
+    storage.upload.assert_awaited_once()
+    assert storage.put.await_args.kwargs["content"] == b"new"
+    storage.process.assert_called_once()
+    assert result["saved"] == "note.md"
+
+
+async def test_overwrite_is_refused_while_the_old_file_is_processing(storage):
+    busy = HTTPException(status_code=400, detail="already being processed")
+    storage.upload.side_effect = busy
+    with database(existing=uuid4()), pytest.raises(ToolError, match="being processed"):
+        await call("save_file", name="note.md", content="new", overwrite=True)
+    storage.put.assert_not_awaited()
+
+
+async def test_overwrite_still_checks_the_name(storage):
+    with database(existing=uuid4()), pytest.raises(ToolError, match=".md or .txt"):
+        await call("save_file", name="x.pdf", content="new", overwrite=True)
+    storage.upload.assert_not_awaited()
 
 
 @pytest.mark.parametrize(

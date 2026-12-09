@@ -16,8 +16,12 @@ already has a public address and a login (decision 0003).
   so no new service, port, route or login is needed.
 - Tools: `search_files`, `list_files`, `read_file`, `save_file`.
 - `save_file` takes text and Markdown only (`.md`, `.txt`, up to 1 MB). A
-  name that already exists, in any status, is refused, so nothing is
-  overwritten (#3). There is no delete tool; deleting stays in the web page.
+  name that already exists, in any status, is refused unless the call passes
+  `overwrite=true` (the owner asked for this on 2026-12-09, as an upsert). An
+  overwrite replaces the old contents for good and marks the old record
+  stale, because files have no versions yet (#3); it is still refused while
+  the old file is processing. There is no delete tool; deleting stays in the
+  web page.
 - `read_file` returns content with a notice that it is data, not
   instructions, and cuts it at 50,000 characters.
 - Saved files belong to the organization and user in `MCP_ORGANIZATION_ID`
@@ -31,5 +35,6 @@ already has a public address and a login (decision 0003).
 
 - **A separate MCP service:** another container, token and route for no gain,
   since the API already has the login and the storage code.
-- **Letting Claude overwrite or delete:** rejected for now. A mistake would
-  be permanent, because files have no versions or backup (#3).
+- **Never letting Claude overwrite:** the first scope. The owner wanted
+  upserts, so overwriting is allowed but must be asked for. Delete stays out:
+  a mistake would be permanent, because files have no versions or backup (#3).

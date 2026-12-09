@@ -29,7 +29,8 @@ Login: `API_AUTH` (`access`, the default, or `none` for development),
 
 `src/mcp_server.py` serves MCP at `/api/mcp`, behind the same login. Tools:
 `search_files`, `list_files`, `read_file` and `save_file` (Markdown or text
-only; a name that exists is refused; there is no delete). Saving needs
+only; a name that exists is refused unless `overwrite=true`; there is no
+delete). Saving needs
 `MCP_ORGANIZATION_ID` and `MCP_USER_ID`, the rows the saved files belong to.
 
 ## Semantic Search
