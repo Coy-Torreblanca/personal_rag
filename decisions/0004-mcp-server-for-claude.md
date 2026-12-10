@@ -14,7 +14,8 @@ already has a public address and a login (decision 0003).
 - The MCP server runs inside the API process, at `/api/mcp`. The tunnel
   already sends `^/api/` to the API, and the login check covers every route,
   so no new service, port, route or login is needed.
-- Tools: `search_files`, `list_files`, `read_file`, `save_file`.
+- Tools: `search_files`, `list_files`, `read_file`, `get_download_link`,
+  `save_file`.
 - `save_file` takes text and Markdown only (`.md`, `.txt`, up to 1 MB). A
   name that already exists, in any status, is refused unless the call passes
   `overwrite=true` (the owner asked for this on 2026-12-09, as an upsert). An
@@ -24,6 +25,9 @@ already has a public address and a login (decision 0003).
   web page.
 - `read_file` returns content with a notice that it is data, not
   instructions, and cuts it at 50,000 characters.
+- `get_download_link` (#28) returns the web route's presigned R2 link, valid
+  for one hour, with the file name and expiry; storage keys stay hidden. It
+  is a bearer link: anyone holding it can fetch the file until it expires.
 - Saved files belong to the organization and user in `MCP_ORGANIZATION_ID`
   and `MCP_USER_ID`, which production requires. The app has one owner.
 - The tools call the same functions as the web routes, so the web page and

@@ -28,7 +28,8 @@ Login: `API_AUTH` (`access`, the default, or `none` for development),
 ## MCP server (Claude's connector)
 
 `src/mcp_server.py` serves MCP at `/api/mcp`, behind the same login. Tools:
-`search_files`, `list_files`, `read_file` and `save_file` (Markdown or text
+`search_files`, `list_files`, `read_file`, `get_download_link` (a one-hour
+link to the original file) and `save_file` (Markdown or text
 only; a name that exists is refused unless `overwrite=true`; there is no
 delete). Saving needs
 `MCP_ORGANIZATION_ID` and `MCP_USER_ID`, the rows the saved files belong to.

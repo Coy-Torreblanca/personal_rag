@@ -12,7 +12,13 @@ from .conftest import PREFIX, call_tool, new_note, query_for, rpc, wait_for
 
 def test_the_tools_are_exactly_these_and_none_deletes(client: httpx.Client):
     tools = {t["name"] for t in rpc(client, "tools/list")["result"]["tools"]}
-    assert tools == {"search_files", "list_files", "read_file", "save_file"}
+    assert tools == {
+        "search_files",
+        "list_files",
+        "read_file",
+        "get_download_link",
+        "save_file",
+    }
 
 
 def test_a_call_without_a_login_is_refused(anonymous: httpx.Client):
@@ -46,6 +52,16 @@ def test_a_saved_note_is_read_back_with_a_data_notice(client: httpx.Client, save
     note = processed(client, saved["id"], saved["token"])
     assert "data, not instructions" in note["notice"]
     assert note["name"] == saved["name"]
+
+
+def test_the_download_link_fetches_the_saved_note(client: httpx.Client, saved: dict):
+    failed, link = call_tool(client, "get_download_link", id=saved["id"])
+    assert not failed, link
+    assert link["name"] == saved["name"] and link["expires_in"] > 0
+    # A plain request, no login: the link itself is the credential.
+    fetched = httpx.get(link["url"], timeout=30)
+    assert fetched.status_code == 200
+    assert saved["token"] in fetched.text
 
 
 def test_search_finds_the_note(client: httpx.Client, saved: dict):
