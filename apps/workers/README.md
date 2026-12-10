@@ -98,4 +98,4 @@ uv run pytest
 
 ## When a job fails
 
-`_fail_job` stores `describe_error(exception)` (type and message, signed web addresses cut back, capped at 1,000 characters, never document content) in `processing_jobs.error_message` and sets `completed_at`; `started_at` is set when the worker picks the job up. The API shows the latest failed job's message as `error` on `GET /api/documents/{id}`, the web page shows it in the document dialog, and the MCP `read_file` tool returns it. The document's `file_size` is saved by the API when processing starts (issue #23).
+`_fail_job` stores `describe_error(exception)` (type and message, query strings removed, credential-looking values hidden, capped at 1,000 characters, never document content) in `processing_jobs.error_message` and sets `completed_at`; `started_at` is set when the worker picks the job up. The API shows the latest failed job's message as `error` on `GET /api/documents/{id}`, the web page shows it in the document dialog, and the MCP `read_file` tool returns it. The document's `file_size` is saved by the API when processing starts (issue #23).

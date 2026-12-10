@@ -866,6 +866,26 @@ class TestDescribeError:
         assert "https://bucket.r2.example/key.pdf" in text
         assert "Signature" not in text and "Credential" not in text
 
+    def test_removes_the_query_from_bare_paths_in_connection_errors(self) -> None:
+        error = RuntimeError(
+            "Max retries exceeded with url: /k.pdf?X-Amz-Signature=SECRET&X-Amz-Credential=AK (Caused by X)"
+        )
+        text = describe_error(error)
+        assert "SECRET" not in text and "Credential" not in text
+        assert "/k.pdf" in text and "Caused by X" in text
+
+    def test_removes_the_query_after_an_uppercase_scheme(self) -> None:
+        text = describe_error(RuntimeError("HTTPS://h.example/k?X-Amz-Signature=SECRET"))
+        assert "SECRET" not in text
+
+    @pytest.mark.parametrize(
+        "message",
+        ["api_key=sk-ABC123 rejected", "Authorization: Bearer sk-ABC123", "token: sk-ABC123"],
+    )
+    def test_hides_credential_values(self, message: str) -> None:
+        text = describe_error(RuntimeError(message))
+        assert "sk-ABC123" not in text
+
     def test_is_capped(self) -> None:
         assert len(describe_error(ValueError("x" * 5000))) == 1000
 

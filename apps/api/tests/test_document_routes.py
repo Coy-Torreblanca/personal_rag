@@ -565,6 +565,26 @@ class TestProcessDocument:
         r2_client.file_size.assert_called_once_with(key="some/key.pdf")
         assert doc.file_size == 4321
 
+    async def test_process_still_works_when_the_size_lookup_fails(
+        self,
+        async_client: AsyncClient,
+        db_session: MagicMock,
+        r2_client: MagicMock,
+    ) -> None:
+        job_id = uuid4()
+        doc = make_document(status=DocumentStatus.UPLOADED, s3_key="some/key.pdf")
+        job = make_processing_job(
+            id=job_id, document_id=doc.id, status=ProcessingJobStatus.PENDING
+        )
+        db_session.get.side_effect = self._make_get_side_effect(job_id, job, doc)
+        r2_client.file_size.side_effect = RuntimeError("head_object timed out")
+        doc.file_size = None
+
+        resp = await async_client.post(f"/api/documents/{job_id}/process")
+
+        assert resp.status_code == 200
+        assert doc.file_size is None
+
     async def test_presign_uses_download_and_upload_keys(
         self,
         async_client: AsyncClient,

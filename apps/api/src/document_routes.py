@@ -381,7 +381,12 @@ def process_document(job_id: UUID, db: Session = Depends(get_db)) -> dict:
 
     # Transition statuses.
     document.status = DocumentStatus.PROCESSING
-    size = client.file_size(key=document.s3_key)
+    try:
+        # Informational only: never let it stop processing.
+        size = client.file_size(key=document.s3_key)
+    except Exception:
+        logger.warning("Could not read the size of %s", document.s3_key, exc_info=True)
+        size = None
     if isinstance(size, int):
         document.file_size = size
     db.add(document)

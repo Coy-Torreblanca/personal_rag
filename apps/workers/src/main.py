@@ -83,18 +83,27 @@ def download_key(s3_key: str, plain_text: bool) -> str:
 
 
 MAX_ERROR_LENGTH = 1000
-_URL = re.compile(r"https?://[^\s'\"<>)]+")
+# Anything that looks like a query string (a presigned address carries its
+# signature there), whether or not the address starts with a scheme.
+_QUERY = re.compile(r"\?[^\s'\"<>)\]]*")
+# Credentials written as name=value, name: value or "Bearer value".
+_SECRET = re.compile(
+    r"(?i)\b(api[_-]?key|access[_-]?key|secret|token|password|authorization|bearer|signature)\b"
+    r"(\s*[=:]\s*|\s+)(?:bearer\s+)?[^\s,;'\")]+"
+)
 
 
 def describe_error(error: BaseException) -> str:
     """A short, safe description of a failure to store on the job.
 
-    Exception type and message only. Web addresses are cut back to their host
-    and path, because a presigned address carries a signature in its query,
-    and the text is capped. Document content is never included.
+    Exception type and message only, with every query string removed (a
+    presigned address carries its signature there, and ``requests`` writes
+    addresses as bare paths), credential-looking values hidden, and the text
+    capped. Document content is never included.
     """
     text = f"{type(error).__name__}: {error}"
-    text = _URL.sub(lambda m: m.group(0).split("?", 1)[0], text)
+    text = _QUERY.sub("", text)
+    text = _SECRET.sub(lambda m: f"{m.group(1)}{m.group(2)}[hidden]", text)
     return text[:MAX_ERROR_LENGTH]
 
 
