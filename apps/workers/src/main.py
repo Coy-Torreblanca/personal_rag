@@ -9,6 +9,8 @@ This module defines Celery tasks for document processing, including:
 """
 
 import os
+import re
+from datetime import datetime, timezone
 import modal
 import requests
 from contextlib import contextmanager
@@ -80,16 +82,52 @@ def download_key(s3_key: str, plain_text: bool) -> str:
     return s3_key if plain_text else f"{s3_key}.md"
 
 
-def _fail_job(document_id: str, job_id: str) -> None:
+MAX_ERROR_LENGTH = 1000
+_URL = re.compile(r"https?://[^\s'\"<>)]+")
+
+
+def describe_error(error: BaseException) -> str:
+    """A short, safe description of a failure to store on the job.
+
+    Exception type and message only. Web addresses are cut back to their host
+    and path, because a presigned address carries a signature in its query,
+    and the text is capped. Document content is never included.
+    """
+    text = f"{type(error).__name__}: {error}"
+    text = _URL.sub(lambda m: m.group(0).split("?", 1)[0], text)
+    return text[:MAX_ERROR_LENGTH]
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _start_job(job_id: str) -> None:
+    """Record when a worker picked the job up. Never fails the job itself."""
+    with contextmanager(get_db)() as db:
+        try:
+            job = db.get(ProcessingJob, job_id) if job_id else None
+            if job:
+                job.started_at = _now()
+            db.commit()
+        except Exception as ee:
+            db.rollback()
+            logger.error("Failed to record the job start time", exc_info=ee)
+
+
+def _fail_job(document_id: str, job_id: str, error: BaseException | None = None) -> None:
     """
     Mark a document and its processing job as failed in the database.
 
-    Sets the document status to ERROR and the processing job status to FAILED.
-    If an error occurs during the update, it rolls back and logs the exception.
+    Sets the document status to ERROR and the processing job status to FAILED,
+    stores a short description of ``error`` on the job (``describe_error``) and
+    its end time. If an error occurs during the update, it rolls back and logs
+    the exception.
 
     Args:
         document_id: UUID string of the document to fail.
         job_id: UUID string of the processing job to fail.
+        error: The exception that ended the job, if known.
     """
     with contextmanager(get_db)() as db:
         try:
@@ -101,6 +139,9 @@ def _fail_job(document_id: str, job_id: str) -> None:
                 job = db.get(ProcessingJob, job_id)
                 if job:
                     job.status = ProcessingJobStatus.FAILED
+                    job.completed_at = _now()
+                    if error is not None:
+                        job.error_message = describe_error(error)
 
             db.commit()
         except Exception as ee:
@@ -283,6 +324,7 @@ def mark_job_and_document_as_processed(
             job = db.get(ProcessingJob, job_id)
             if job:
                 job.status = ProcessingJobStatus.COMPLETED
+                job.completed_at = _now()
 
             db.commit()
             logger.info(
@@ -346,6 +388,7 @@ def process_document(
     # Plain-text files are served directly; every other type is sent to
     # Docling, which uploads the converted result as ``<s3_key>.md``.
     is_text_file = is_plain_text_file(s3_key)
+    _start_job(job_id)
 
     try:
         # Stage 1 — parse the document into markdown (Modal/Docling or
@@ -382,13 +425,13 @@ def process_document(
         # document/job rows.
         mark_job_and_document_as_processed(document_id, job_id, summary)
 
-    except Exception:
+    except Exception as error:
         logger.exception(
             "Document processing failed for document=%s job=%s",
             document_id,
             job_id,
         )
-        _fail_job(document_id, job_id)
+        _fail_job(document_id, job_id, error)
         # Bare ``raise`` preserves the original traceback for Celery/error
         # reporting (``raise e`` would truncate it).
         raise

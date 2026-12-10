@@ -169,6 +169,16 @@ async def test_read_marks_content_as_data_and_hides_storage_keys():
     assert "s3_key" not in result and str(ORG) not in str(result)
 
 
+async def test_read_of_a_failed_file_says_why():
+    failed = detail(status=DocumentStatus.ERROR, error="ValueError: cannot convert")
+    with database(), patch.object(
+        mcp_server.document_routes, "get_document", return_value=failed
+    ):
+        _, result = await call("read_file", id=str(failed.id))
+    assert result["status"] == "error"
+    assert result["error"] == "ValueError: cannot convert"
+
+
 async def test_read_truncates_long_content():
     long = detail(markdown_content="x" * (mcp_server.MAX_READ_CHARS + 5))
     with database(), patch.object(

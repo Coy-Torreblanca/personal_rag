@@ -171,6 +171,28 @@ describe("DocumentDetailDialog", () => {
     ).toBeTruthy();
   });
 
+  it("shows why processing failed when the document has an error", async () => {
+    apiMock.api.getDocument.mockResolvedValue({
+      ...DETAIL,
+      summary: null,
+      markdown_content: null,
+      error: "ValueError: cannot convert this file",
+    });
+    renderDialog();
+
+    expect(await screen.findByText("Processing failed")).toBeTruthy();
+    expect(
+      screen.getByText("ValueError: cannot convert this file"),
+    ).toBeTruthy();
+  });
+
+  it("shows no failure box for a document that worked", async () => {
+    apiMock.api.getDocument.mockResolvedValue(DETAIL);
+    renderDialog();
+    expect(await screen.findByText(DETAIL.summary as string)).toBeTruthy();
+    expect(screen.queryByText("Processing failed")).toBeNull();
+  });
+
   it("shows the summary but a placeholder when only markdown is missing", async () => {
     // Documents that are summarised but whose markdown object is missing
     // (or not yet written) must still render the summary — the two

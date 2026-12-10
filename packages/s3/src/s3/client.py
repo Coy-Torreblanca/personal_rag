@@ -406,3 +406,16 @@ class R2Client:
         except Exception:
             logger.exception("Unexpected error checking file existence for s3://%s/%s", bucket, key)
             return False
+
+    def file_size(self, key: str) -> int | None:
+        """Size of an object in bytes, or ``None`` if it does not exist."""
+        bucket = self._validate_bucket()
+
+        try:
+            response = self.client.head_object(Bucket=bucket, Key=key)
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") == "404":
+                return None
+            logger.error("Error reading size of s3://%s/%s: %s", bucket, key, e)
+            raise
+        return int(response["ContentLength"])

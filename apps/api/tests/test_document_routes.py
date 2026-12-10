@@ -544,6 +544,27 @@ class TestProcessDocument:
         assert job.status == ProcessingJobStatus.PENDING
         assert doc.status == DocumentStatus.UPLOADED
 
+    async def test_process_saves_the_file_size(
+        self,
+        async_client: AsyncClient,
+        db_session: MagicMock,
+        r2_client: MagicMock,
+    ) -> None:
+        """The stored object's size is saved on the document (issue #23)."""
+        job_id = uuid4()
+        doc = make_document(status=DocumentStatus.UPLOADED, s3_key="some/key.pdf")
+        job = make_processing_job(
+            id=job_id, document_id=doc.id, status=ProcessingJobStatus.PENDING
+        )
+        db_session.get.side_effect = self._make_get_side_effect(job_id, job, doc)
+        r2_client.file_size.return_value = 4321
+
+        resp = await async_client.post(f"/api/documents/{job_id}/process")
+
+        assert resp.status_code == 200
+        r2_client.file_size.assert_called_once_with(key="some/key.pdf")
+        assert doc.file_size == 4321
+
     async def test_presign_uses_download_and_upload_keys(
         self,
         async_client: AsyncClient,
@@ -723,6 +744,37 @@ class TestDownloadDocument:
 
 class TestGetDocument:
     """``GET /api/documents/{document_id}`` — metadata + summary + markdown."""
+
+    async def test_failed_document_says_why(
+        self,
+        async_client: AsyncClient,
+        db_session: MagicMock,
+        r2_client: MagicMock,
+    ) -> None:
+        """A failed document carries the worker's stored error (issue #23)."""
+        doc = make_document(status=DocumentStatus.ERROR, s3_key="org-id/x.zip")
+        db_session.get.return_value = doc
+        db_session.exec.return_value.first.return_value = "ValueError: not supported"
+        r2_client.download_bytes.side_effect = S3Error("missing")
+
+        resp = await async_client.get(f"/api/documents/{doc.id}")
+
+        assert resp.status_code == 200
+        assert resp.json()["error"] == "ValueError: not supported"
+
+    async def test_working_document_has_no_error(
+        self,
+        async_client: AsyncClient,
+        db_session: MagicMock,
+        r2_client: MagicMock,
+    ) -> None:
+        doc = make_document(status=DocumentStatus.PROCESSED, s3_key="org-id/x.md")
+        db_session.get.return_value = doc
+        r2_client.download_bytes.return_value.content = b"hello"
+
+        resp = await async_client.get(f"/api/documents/{doc.id}")
+
+        assert resp.json()["error"] is None
 
     async def test_returns_metadata_summary_and_markdown(
         self,
