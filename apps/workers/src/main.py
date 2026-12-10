@@ -9,6 +9,8 @@ This module defines Celery tasks for document processing, including:
 """
 
 import os
+import re
+from datetime import datetime, timezone
 import modal
 import requests
 from contextlib import contextmanager
@@ -80,16 +82,76 @@ def download_key(s3_key: str, plain_text: bool) -> str:
     return s3_key if plain_text else f"{s3_key}.md"
 
 
-def _fail_job(document_id: str, job_id: str) -> None:
+MAX_ERROR_LENGTH = 1000
+# Anything that looks like a query string (a presigned address carries its
+# signature there), whether or not the address starts with a scheme.
+_QUERY = re.compile(r"\?[^\s'\"<>)\]]*")
+# Credentials written as name=value, name: value, "name": "value", 'name': 'value'
+# or "Bearer value". The name may be part of a longer header name (x-api-key).
+_SECRET = re.compile(
+    r"(?i)([\w-]*(?:api[_-]?key|access[_-]?key|secret|token|password|passwd|"
+    r"authorization|signature|credential)[\w-]*['\"]?)"
+    r"(\s*[=:]\s*|\s+)['\"]?(?:bearer\s+)?[^\s,;'\")}\]]+['\"]?"
+)
+# Cookies hide everything after the name of the header.
+_COOKIE = re.compile(r"(?i)\b(set-cookie|cookie)\b['\"]?\s*[=:]\s*[^\n]*")
+# Login details inside an address: https://user:password@host.
+_USERINFO = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://)[^/\s@]+@")
+# Keys that identify themselves by their prefix, even with no label before them.
+_KEY_SHAPES = re.compile(
+    r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}|\b(?:AKIA|ASIA)[A-Z0-9]{12,}|"
+    r"\b(?:ghp|gho|ghs|xox[abprs])[-_A-Za-z0-9]{10,}"
+)
+
+
+def describe_error(error: BaseException) -> str:
+    """A short, safe description of a failure to store on the job.
+
+    Exception type and message only, with every query string removed (a
+    presigned address carries its signature there, and ``requests`` writes
+    addresses as bare paths), credentials hidden (labelled values, key-shaped
+    strings, cookies, login details in addresses), and the text capped.
+    Document content is never included.
+    """
+    text = f"{type(error).__name__}: {error}"
+    text = _QUERY.sub("", text)
+    text = _USERINFO.sub(r"\1[hidden]@", text)
+    text = _COOKIE.sub(lambda m: f"{m.group(1)}: [hidden]", text)
+    text = _SECRET.sub(lambda m: f"{m.group(1)}{m.group(2)}[hidden]", text)
+    text = _KEY_SHAPES.sub("[hidden]", text)
+    return text[:MAX_ERROR_LENGTH]
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _start_job(job_id: str) -> None:
+    """Record when a worker picked the job up. Never fails the job itself."""
+    with contextmanager(get_db)() as db:
+        try:
+            job = db.get(ProcessingJob, job_id) if job_id else None
+            if job:
+                job.started_at = _now()
+            db.commit()
+        except Exception as ee:
+            db.rollback()
+            logger.error("Failed to record the job start time", exc_info=ee)
+
+
+def _fail_job(document_id: str, job_id: str, error: BaseException | None = None) -> None:
     """
     Mark a document and its processing job as failed in the database.
 
-    Sets the document status to ERROR and the processing job status to FAILED.
-    If an error occurs during the update, it rolls back and logs the exception.
+    Sets the document status to ERROR and the processing job status to FAILED,
+    stores a short description of ``error`` on the job (``describe_error``) and
+    its end time. If an error occurs during the update, it rolls back and logs
+    the exception.
 
     Args:
         document_id: UUID string of the document to fail.
         job_id: UUID string of the processing job to fail.
+        error: The exception that ended the job, if known.
     """
     with contextmanager(get_db)() as db:
         try:
@@ -101,6 +163,9 @@ def _fail_job(document_id: str, job_id: str) -> None:
                 job = db.get(ProcessingJob, job_id)
                 if job:
                     job.status = ProcessingJobStatus.FAILED
+                    job.completed_at = _now()
+                    if error is not None:
+                        job.error_message = describe_error(error)
 
             db.commit()
         except Exception as ee:
@@ -283,6 +348,7 @@ def mark_job_and_document_as_processed(
             job = db.get(ProcessingJob, job_id)
             if job:
                 job.status = ProcessingJobStatus.COMPLETED
+                job.completed_at = _now()
 
             db.commit()
             logger.info(
@@ -346,6 +412,7 @@ def process_document(
     # Plain-text files are served directly; every other type is sent to
     # Docling, which uploads the converted result as ``<s3_key>.md``.
     is_text_file = is_plain_text_file(s3_key)
+    _start_job(job_id)
 
     try:
         # Stage 1 — parse the document into markdown (Modal/Docling or
@@ -382,13 +449,13 @@ def process_document(
         # document/job rows.
         mark_job_and_document_as_processed(document_id, job_id, summary)
 
-    except Exception:
+    except Exception as error:
         logger.exception(
             "Document processing failed for document=%s job=%s",
             document_id,
             job_id,
         )
-        _fail_job(document_id, job_id)
+        _fail_job(document_id, job_id, error)
         # Bare ``raise`` preserves the original traceback for Celery/error
         # reporting (``raise e`` would truncate it).
         raise

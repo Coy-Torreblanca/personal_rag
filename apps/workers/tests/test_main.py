@@ -9,6 +9,7 @@ from s3.models import FileType
 
 from src.main import (
     _fail_job,
+    describe_error,
     celery,
     download_key,
     download_file_text,
@@ -329,7 +330,8 @@ class TestProcessDocument:
         assert mock_doc.status.value == "processed"
         assert mock_doc.summary == SAMPLE_SUMMARY
         assert mock_job.status.value == "completed"
-        mock_session.commit.assert_called_once()
+        # One commit when the job starts, one when it ends.
+        assert mock_session.commit.call_count == 2
 
     def test_summarizes_downloaded_content(
         self, mock_modal_cls, mock_r2_client, _mock_main_db, _mock_download_and_summary
@@ -847,3 +849,129 @@ class TestMarkJobAndDocumentAsProcessed:
             )
 
         mock_session.rollback.assert_called_once()
+
+
+# ── failure details, times (issue #23) ───────────────────────────
+
+
+class TestDescribeError:
+    def test_has_type_and_message(self) -> None:
+        assert describe_error(ValueError("bad thing")) == "ValueError: bad thing"
+
+    def test_cuts_signed_web_addresses_back_to_the_path(self) -> None:
+        error = RuntimeError(
+            "403 for url: https://bucket.r2.example/key.pdf?X-Amz-Signature=abc&X-Amz-Credential=zzz"
+        )
+        text = describe_error(error)
+        assert "https://bucket.r2.example/key.pdf" in text
+        assert "Signature" not in text and "Credential" not in text
+
+    def test_removes_the_query_from_bare_paths_in_connection_errors(self) -> None:
+        error = RuntimeError(
+            "Max retries exceeded with url: /k.pdf?X-Amz-Signature=SECRET&X-Amz-Credential=AK (Caused by X)"
+        )
+        text = describe_error(error)
+        assert "SECRET" not in text and "Credential" not in text
+        assert "/k.pdf" in text and "Caused by X" in text
+
+    def test_removes_the_query_after_an_uppercase_scheme(self) -> None:
+        text = describe_error(RuntimeError("HTTPS://h.example/k?X-Amz-Signature=SECRET"))
+        assert "SECRET" not in text
+
+    @pytest.mark.parametrize(
+        "message",
+        ["api_key=sk-ABC123 rejected", "Authorization: Bearer sk-ABC123", "token: sk-ABC123"],
+    )
+    def test_hides_credential_values(self, message: str) -> None:
+        text = describe_error(RuntimeError(message))
+        assert "sk-ABC123" not in text
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "Incorrect API key provided: sk-proj-ABCDEF123456",
+            "AuthenticationError: sk-ABCDEF123456",
+            "headers {'x-api-key': 'sk-ABCDEF123456', 'accept': 'a'}",
+            'body {"api_key": "SECRETVALUE1"}',
+            "api_key = 'SECRETVALUE1'",
+            "failed for https://user:SECRETVALUE1@host.example/path",
+            "cookie: session=SECRETVALUE1; theme=dark",
+            "Set-Cookie: session=SECRETVALUE1",
+            "key id AKIAABCDEFGHIJKLMNOP rejected",
+            "token ghp_ABCDEFGHIJ123456 expired",
+        ],
+    )
+    def test_hides_credentials_in_every_common_form(self, message: str) -> None:
+        text = describe_error(RuntimeError(message))
+        for secret in ("ABCDEF123456", "SECRETVALUE1", "AKIAABCDEFGHIJKLMNOP", "ghp_ABCDEFGHIJ123456"):
+            assert secret not in text
+
+    def test_keeps_an_ordinary_message_readable(self) -> None:
+        text = describe_error(ValueError("Why does this fail? The file type .odt is not supported"))
+        assert "not supported" in text and ".odt" in text
+
+    def test_is_capped(self) -> None:
+        assert len(describe_error(ValueError("x" * 5000))) == 1000
+
+
+class TestJobTimesAndErrors:
+    DOC = "4f225ee2-e003-4820-93de-c5de4b2bd2a4"
+    JOB = "a1b2c3d4-e003-4820-93de-c5de4b2bd2a4"
+    ORG = "70885aed-0503-4656-bb72-368a26758575"
+
+    def _rows(self, session):
+        from database.models import Document, ProcessingJob
+
+        doc = MagicMock(spec=Document)
+        job = MagicMock(spec=ProcessingJob)
+        job.started_at = job.completed_at = job.error_message = None
+        session.get.side_effect = lambda model, _id: doc if model is Document else job
+        return doc, job
+
+    def _run(self):
+        process_document.push_request(id=self.JOB)
+        return process_document.run(
+            self.DOC, self.ORG, "documents/test.pdf", "https://x/d", "https://x/u"
+        )
+
+    def test_a_good_run_sets_start_and_end_and_no_error(
+        self, mock_modal_cls, mock_r2_client, _mock_main_db
+    ) -> None:
+        doc, job = self._rows(_mock_main_db)
+        self._run()
+        assert job.started_at is not None
+        assert job.completed_at is not None
+        assert job.completed_at >= job.started_at
+        assert job.error_message is None
+
+    def test_conversion_failure_is_stored(
+        self, mock_modal_cls, mock_r2_client, _mock_main_db
+    ) -> None:
+        doc, job = self._rows(_mock_main_db)
+        mock_modal_cls.side_effect = RuntimeError("converter refused the file")
+        with pytest.raises(RuntimeError):
+            self._run()
+        assert job.error_message == "RuntimeError: converter refused the file"
+        assert job.started_at is not None and job.completed_at is not None
+
+    def test_summary_failure_is_stored(
+        self, mock_modal_cls, mock_r2_client, _mock_main_db, _mock_download_and_summary
+    ) -> None:
+        doc, job = self._rows(_mock_main_db)
+        _mock_download_and_summary[1].side_effect = ValueError("summary service down")
+        with pytest.raises(ValueError):
+            self._run()
+        assert job.error_message == "ValueError: summary service down"
+
+    def test_embedding_failure_is_stored(
+        self,
+        mock_modal_cls,
+        mock_r2_client,
+        _mock_main_db,
+        _mock_generate_embeddings_in_main,
+    ) -> None:
+        doc, job = self._rows(_mock_main_db)
+        _mock_generate_embeddings_in_main.side_effect = RuntimeError("embeddings 429")
+        with pytest.raises(RuntimeError):
+            self._run()
+        assert job.error_message == "RuntimeError: embeddings 429"

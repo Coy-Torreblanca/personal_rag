@@ -232,6 +232,18 @@ function DocumentDetailContent({
           </div>
         ) : (
           <>
+            {detail?.error && (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-800/40 dark:bg-red-950/30 dark:text-red-400"
+              >
+                <span className="font-medium">Processing failed</span>
+                <p className="mt-1 break-words text-xs opacity-80">
+                  {detail.error}
+                </p>
+              </div>
+            )}
+
             {/* Summary */}
             <section aria-labelledby="document-summary-heading">
               <h3

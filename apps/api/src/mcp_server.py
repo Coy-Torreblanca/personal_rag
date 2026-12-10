@@ -177,6 +177,7 @@ def _read(file_id: UUID) -> dict[str, Any]:
         "summary": detail.summary,
         "content": content,
         "truncated": truncated,
+        "error": detail.error,
     }
 
 
@@ -184,7 +185,8 @@ def _read(file_id: UUID) -> dict[str, Any]:
 async def read_file(id: str) -> dict[str, Any]:
     """Read one file by id (from search_files or list_files): summary and content.
 
-    Content is null while a new file is still being processed.
+    Content is null while a new file is still being processed. A file whose
+    processing failed has status "error" and says why in `error`.
     """
     try:
         file_id = UUID(id)

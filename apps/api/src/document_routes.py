@@ -381,6 +381,14 @@ def process_document(job_id: UUID, db: Session = Depends(get_db)) -> dict:
 
     # Transition statuses.
     document.status = DocumentStatus.PROCESSING
+    try:
+        # Informational only: never let it stop processing.
+        size = client.file_size(key=document.s3_key)
+    except Exception:
+        logger.warning("Could not read the size of %s", document.s3_key, exc_info=True)
+        size = None
+    if isinstance(size, int):
+        document.file_size = size
     db.add(document)
 
     job.celery_task_id = str(job_id)
@@ -800,6 +808,7 @@ class DocumentDetail(BaseModel):
     summary: str | None
     meta_data: dict[str, object]
     markdown_content: str | None
+    error: str | None = None
     created_at: datetime | None
     updated_at: datetime | None
 
@@ -900,6 +909,18 @@ def get_document(
             )
             markdown_content = None
 
+    error: str | None = None
+    if document.status == DocumentStatus.ERROR:
+        # Why the latest failed job failed (stored by the worker).
+        error = db.exec(
+            select(ProcessingJob.error_message)
+            .where(
+                ProcessingJob.document_id == document.id,
+                ProcessingJob.status == ProcessingJobStatus.FAILED,
+            )
+            .order_by(ProcessingJob.created_at.desc())  # type: ignore[attr-defined]
+        ).first()
+
     logger.info("Retrieved document %s", document_id)
     return DocumentDetail(
         id=document.id,
@@ -913,6 +934,7 @@ def get_document(
         summary=document.summary,
         meta_data=document.meta_data,
         markdown_content=markdown_content,
+        error=error,
         created_at=document.created_at,
         updated_at=document.updated_at,
     )

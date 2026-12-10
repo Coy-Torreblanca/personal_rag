@@ -50,6 +50,12 @@ def test_the_file_is_listed(client: httpx.Client, stored: dict):
     assert len(match) == 1
     assert match[0]["filename"] == stored["name"]
     assert match[0]["status"] == "processed"
+    assert match[0]["file_size"] == len(stored["text"].encode())  # issue #23
+
+
+def test_the_finished_job_has_its_times(client: httpx.Client, stored: dict):
+    jobs = [j for j in client.get("/api/processing-jobs").json() if j["document_id"] == stored["id"]]
+    assert jobs and jobs[0]["started_at"] and jobs[0]["completed_at"]  # issue #23
 
 
 def test_search_finds_the_file(client: httpx.Client, stored: dict):

@@ -78,6 +78,7 @@ export interface DocumentSearchResult {
 export interface DocumentDetail extends Document {
   /** Processed markdown content read from object storage; null when unavailable. */
   markdown_content: string | null;
+  error?: string | null;
 }
 
 /** Mirrors the Python `ProcessingJob` model. */
