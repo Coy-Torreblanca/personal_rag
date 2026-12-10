@@ -23,6 +23,11 @@ HTTPS address with OAuth to connect later.
   publishes ports. `docker-compose.prod.yml` turns the check on, publishes
   nothing and runs the tunnel.
 - The MCP server is a later feature (decisions/0004).
+- Post-deploy tests (issue #21) log in with a Cloudflare Access service token
+  allowed by its own Service Auth policy on the same application. The API
+  accepts it like the owner's token, so it is a second way in with full access;
+  it is kept in a private env file on the machine that runs the tests, expires
+  after a year and can be revoked in Cloudflare.
 
 ## Alternatives
 
