@@ -60,7 +60,13 @@ async def call(tool, **arguments):
 
 def test_tools_are_exactly_these_and_none_deletes():
     names = {tool.name for tool in mcp_server.mcp._tool_manager.list_tools()}
-    assert names == {"search_files", "list_files", "read_file", "save_file"}
+    assert names == {
+        "search_files",
+        "list_files",
+        "read_file",
+        "get_download_link",
+        "save_file",
+    }
 
 
 # --- search, list, read ---------------------------------------------------
@@ -182,6 +188,43 @@ async def test_read_unknown_and_malformed_ids_are_refused():
             await call("read_file", id=str(uuid4()))
     with pytest.raises(ToolError, match="id must be"):
         await call("read_file", id="not-an-id")
+
+
+# --- download link --------------------------------------------------------
+
+
+async def test_download_link_returns_name_url_and_expiry_only():
+    route_result = {
+        "success": True,
+        "url": "https://r2.example/get?sig=x",
+        "filename": "note.md",
+        "key": "secret/storage/key",
+        "method": "GET",
+        "expires_in": 3600,
+        "message": "ok",
+    }
+    file_id = uuid4()
+    with database(), patch.object(
+        mcp_server.document_routes, "download_document", return_value=route_result
+    ) as route:
+        _, result = await call("get_download_link", id=str(file_id))
+    assert result == {
+        "name": "note.md",
+        "url": "https://r2.example/get?sig=x",
+        "expires_in": 3600,
+    }
+    assert route.call_args.args[0] == file_id
+
+
+async def test_download_link_reports_a_file_that_is_not_uploaded_or_unknown():
+    refusal = HTTPException(status_code=404, detail="The document file has not been uploaded yet.")
+    with database(), patch.object(
+        mcp_server.document_routes, "download_document", side_effect=refusal
+    ):
+        with pytest.raises(ToolError, match="not been uploaded"):
+            await call("get_download_link", id=str(uuid4()))
+    with pytest.raises(ToolError, match="id must be"):
+        await call("get_download_link", id="not-an-id")
 
 
 # --- save -----------------------------------------------------------------
@@ -350,4 +393,10 @@ async def test_mcp_route_needs_a_login_and_works_with_one():
     assert wrong.status_code == 401
     assert allowed.status_code == 200
     tools = {tool["name"] for tool in allowed.json()["result"]["tools"]}
-    assert tools == {"search_files", "list_files", "read_file", "save_file"}
+    assert tools == {
+        "search_files",
+        "list_files",
+        "read_file",
+        "get_download_link",
+        "save_file",
+    }
