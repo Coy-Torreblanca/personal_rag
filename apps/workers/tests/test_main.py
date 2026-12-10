@@ -886,6 +886,30 @@ class TestDescribeError:
         text = describe_error(RuntimeError(message))
         assert "sk-ABC123" not in text
 
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "Incorrect API key provided: sk-proj-ABCDEF123456",
+            "AuthenticationError: sk-ABCDEF123456",
+            "headers {'x-api-key': 'sk-ABCDEF123456', 'accept': 'a'}",
+            'body {"api_key": "SECRETVALUE1"}',
+            "api_key = 'SECRETVALUE1'",
+            "failed for https://user:SECRETVALUE1@host.example/path",
+            "cookie: session=SECRETVALUE1; theme=dark",
+            "Set-Cookie: session=SECRETVALUE1",
+            "key id AKIAABCDEFGHIJKLMNOP rejected",
+            "token ghp_ABCDEFGHIJ123456 expired",
+        ],
+    )
+    def test_hides_credentials_in_every_common_form(self, message: str) -> None:
+        text = describe_error(RuntimeError(message))
+        for secret in ("ABCDEF123456", "SECRETVALUE1", "AKIAABCDEFGHIJKLMNOP", "ghp_ABCDEFGHIJ123456"):
+            assert secret not in text
+
+    def test_keeps_an_ordinary_message_readable(self) -> None:
+        text = describe_error(ValueError("Why does this fail? The file type .odt is not supported"))
+        assert "not supported" in text and ".odt" in text
+
     def test_is_capped(self) -> None:
         assert len(describe_error(ValueError("x" * 5000))) == 1000
 

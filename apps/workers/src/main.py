@@ -86,10 +86,21 @@ MAX_ERROR_LENGTH = 1000
 # Anything that looks like a query string (a presigned address carries its
 # signature there), whether or not the address starts with a scheme.
 _QUERY = re.compile(r"\?[^\s'\"<>)\]]*")
-# Credentials written as name=value, name: value or "Bearer value".
+# Credentials written as name=value, name: value, "name": "value", 'name': 'value'
+# or "Bearer value". The name may be part of a longer header name (x-api-key).
 _SECRET = re.compile(
-    r"(?i)\b(api[_-]?key|access[_-]?key|secret|token|password|authorization|bearer|signature)\b"
-    r"(\s*[=:]\s*|\s+)(?:bearer\s+)?[^\s,;'\")]+"
+    r"(?i)([\w-]*(?:api[_-]?key|access[_-]?key|secret|token|password|passwd|"
+    r"authorization|signature|credential)[\w-]*['\"]?)"
+    r"(\s*[=:]\s*|\s+)['\"]?(?:bearer\s+)?[^\s,;'\")}\]]+['\"]?"
+)
+# Cookies hide everything after the name of the header.
+_COOKIE = re.compile(r"(?i)\b(set-cookie|cookie)\b['\"]?\s*[=:]\s*[^\n]*")
+# Login details inside an address: https://user:password@host.
+_USERINFO = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://)[^/\s@]+@")
+# Keys that identify themselves by their prefix, even with no label before them.
+_KEY_SHAPES = re.compile(
+    r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}|\b(?:AKIA|ASIA)[A-Z0-9]{12,}|"
+    r"\b(?:ghp|gho|ghs|xox[abprs])[-_A-Za-z0-9]{10,}"
 )
 
 
@@ -98,12 +109,16 @@ def describe_error(error: BaseException) -> str:
 
     Exception type and message only, with every query string removed (a
     presigned address carries its signature there, and ``requests`` writes
-    addresses as bare paths), credential-looking values hidden, and the text
-    capped. Document content is never included.
+    addresses as bare paths), credentials hidden (labelled values, key-shaped
+    strings, cookies, login details in addresses), and the text capped.
+    Document content is never included.
     """
     text = f"{type(error).__name__}: {error}"
     text = _QUERY.sub("", text)
+    text = _USERINFO.sub(r"\1[hidden]@", text)
+    text = _COOKIE.sub(lambda m: f"{m.group(1)}: [hidden]", text)
     text = _SECRET.sub(lambda m: f"{m.group(1)}{m.group(2)}[hidden]", text)
+    text = _KEY_SHAPES.sub("[hidden]", text)
     return text[:MAX_ERROR_LENGTH]
 
 
