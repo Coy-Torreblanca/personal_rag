@@ -58,7 +58,7 @@ async def call(tool, **arguments):
     return await mcp_server.mcp.call_tool(tool, arguments)
 
 
-def test_tools_are_exactly_these_and_none_deletes():
+def test_tools_are_exactly_these():
     names = {tool.name for tool in mcp_server.mcp._tool_manager.list_tools()}
     assert names == {
         "search_files",
@@ -66,6 +66,7 @@ def test_tools_are_exactly_these_and_none_deletes():
         "read_file",
         "get_download_link",
         "save_file",
+        "delete_file",
     }
 
 
@@ -235,6 +236,57 @@ async def test_download_link_reports_a_file_that_is_not_uploaded_or_unknown():
             await call("get_download_link", id=str(uuid4()))
     with pytest.raises(ToolError, match="id must be"):
         await call("get_download_link", id="not-an-id")
+
+
+# --- delete ---------------------------------------------------------------
+
+
+async def test_delete_without_confirm_deletes_nothing_and_names_the_file():
+    found = document(filename="plans.md")
+    with database() as db, patch.object(
+        mcp_server.document_routes, "delete_document"
+    ) as route:
+        db.get.return_value = found
+        with pytest.raises(ToolError, match="Nothing was deleted.*plans.md.*permanent"):
+            await call("delete_file", id=str(found.id))
+    route.assert_not_called()
+
+
+async def test_delete_with_confirm_deletes_and_names_the_file():
+    found = document(filename="plans.md")
+    with database() as db, patch.object(
+        mcp_server.document_routes, "delete_document", return_value={"success": True}
+    ) as route:
+        db.get.return_value = found
+        _, result = await call("delete_file", id=str(found.id), confirm=True)
+    assert result == {"deleted": "plans.md", "id": str(found.id)}
+    assert route.call_args.args[0] == found.id
+
+
+async def test_delete_of_unknown_stale_or_malformed_ids_is_refused():
+    with database() as db, patch.object(
+        mcp_server.document_routes, "delete_document"
+    ) as route:
+        db.get.return_value = None
+        with pytest.raises(ToolError, match="not found"):
+            await call("delete_file", id=str(uuid4()), confirm=True)
+        db.get.return_value = document(status=DocumentStatus.STALE)
+        with pytest.raises(ToolError, match="not found"):
+            await call("delete_file", id=str(uuid4()), confirm=True)
+    route.assert_not_called()
+    with pytest.raises(ToolError, match="id must be"):
+        await call("delete_file", id="not-an-id", confirm=True)
+
+
+async def test_delete_reports_a_storage_failure():
+    found = document()
+    failure = HTTPException(status_code=500, detail="Error deleting the target file.")
+    with database() as db, patch.object(
+        mcp_server.document_routes, "delete_document", side_effect=failure
+    ):
+        db.get.return_value = found
+        with pytest.raises(ToolError, match="Error deleting"):
+            await call("delete_file", id=str(found.id), confirm=True)
 
 
 # --- save -----------------------------------------------------------------
@@ -409,4 +461,5 @@ async def test_mcp_route_needs_a_login_and_works_with_one():
         "read_file",
         "get_download_link",
         "save_file",
+        "delete_file",
     }

@@ -1,7 +1,6 @@
 """The MCP server on the deployed site, called over HTTP the way Claude does.
 
-Cleanup is done by ``conftest.sweep`` through the web API, because the MCP
-server deliberately has no delete tool.
+Leftovers are removed by ``conftest.sweep`` through the web API.
 """
 
 import httpx
@@ -10,7 +9,7 @@ import pytest
 from .conftest import PREFIX, call_tool, new_note, query_for, rpc, wait_for
 
 
-def test_the_tools_are_exactly_these_and_none_deletes(client: httpx.Client):
+def test_the_tools_are_exactly_these(client: httpx.Client):
     tools = {t["name"] for t in rpc(client, "tools/list")["result"]["tools"]}
     assert tools == {
         "search_files",
@@ -18,6 +17,7 @@ def test_the_tools_are_exactly_these_and_none_deletes(client: httpx.Client):
         "read_file",
         "get_download_link",
         "save_file",
+        "delete_file",
     }
 
 
@@ -112,3 +112,22 @@ def test_overwrite_replaces_the_note(client: httpx.Client, saved: dict):
 def test_bad_names_are_refused(client: httpx.Client, bad_name: str):
     failed, message = call_tool(client, "save_file", name=bad_name, content="text")
     assert failed, message
+
+
+def test_delete_needs_confirm_and_then_removes_the_note_everywhere(client: httpx.Client):
+    name, token, text = new_note()
+    failed, saved_note = call_tool(client, "save_file", name=name, content=text)
+    assert not failed, saved_note
+    file_id = saved_note["id"]
+
+    failed, message = call_tool(client, "delete_file", id=file_id)
+    assert failed and "Nothing was deleted" in message and name in message
+    assert not call_tool(client, "read_file", id=file_id)[0]  # still there
+
+    failed, result = call_tool(client, "delete_file", id=file_id, confirm=True)
+    assert not failed, result
+    assert result["deleted"] == name
+
+    failed, message = call_tool(client, "read_file", id=file_id)
+    assert failed and "not found" in message.lower()
+    assert client.get(f"/api/documents/{file_id}").status_code == 404
