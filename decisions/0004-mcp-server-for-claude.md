@@ -15,14 +15,20 @@ already has a public address and a login (decision 0003).
   already sends `^/api/` to the API, and the login check covers every route,
   so no new service, port, route or login is needed.
 - Tools: `search_files`, `list_files`, `read_file`, `get_download_link`,
-  `save_file`.
+  `save_file`, `delete_file`.
 - `save_file` takes text and Markdown only (`.md`, `.txt`, up to 1 MB). A
   name that already exists, in any status, is refused unless the call passes
   `overwrite=true` (the owner asked for this on 2026-12-09, as an upsert). An
   overwrite replaces the old contents for good and marks the old record
   stale, because files have no versions yet (#3); it is still refused while
-  the old file is processing. There is no delete tool; deleting stays in the
-  web page.
+  the old file is processing.
+- `delete_file` (#32, owner's request 2026-12-10; this reverses the first
+  version of this decision, which had no delete tool) deletes through the web
+  route's delete: record, jobs, indexed chunks, original and converted file.
+  It does nothing without `confirm=true` and then answers with the file's name
+  and a warning, so Claude has to ask the owner. The confirm step guards
+  against an accidental call, not a wrong decision: nothing is kept after a
+  delete until backups and undo exist (#3).
 - `read_file` returns content with a notice that it is data, not
   instructions, and cuts it at 50,000 characters.
 - `get_download_link` (#28) returns the web route's presigned R2 link, valid
