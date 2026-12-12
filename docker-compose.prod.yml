@@ -37,6 +37,27 @@ services:
       - 30ai-network
     restart: unless-stopped
 
+  # Nightly backup of the file bucket (#34, decisions/0005): sync it into a staging folder on this
+  # host, snapshot that with restic into a second bucket, prune. Its secrets are in
+  # ~/.config/ai-services/personal-rag/files-backup.env (packages/files-backup/files-backup.env.example),
+  # not in .env.prod. Runbook: packages/files-backup/RUNBOOK.md.
+  files-backup:
+    build:
+      context: .
+      dockerfile: ./packages/files-backup/Dockerfile
+    container_name: 30ai-files-backup-cron
+    env_file:
+      - ${HOME}/.config/ai-services/personal-rag/files-backup.env
+    environment:
+      TZ: America/Chicago
+      AI_COMMIT: ${GIT_SHA:-unknown}   # recorded in the job's heartbeat
+    volumes:
+      # The full copy of the bucket. Capped by FILES_BACKUP_MAX_BYTES (10G): a bigger bucket fails the job.
+      - ${HOME}/services-data/personal-rag/files-backup/staging:/staging:z
+    networks:
+      - 30ai-network
+    restart: unless-stopped
+
   redis:
     restart: unless-stopped
 

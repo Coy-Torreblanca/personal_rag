@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [apps/api, apps/workers, packages/logutil]
+        project: [apps/api, apps/workers, packages/logutil, packages/files-backup]
     name: ${{ matrix.project }}
     steps:
       - uses: actions/checkout@v7

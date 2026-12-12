@@ -1,0 +1,21 @@
+[project]
+name = "files-backup"
+version = "0.1.0"
+description = "Nightly backup of the file bucket: sync to a staging folder, restic snapshot to a second bucket (#34)."
+requires-python = ">=3.12,<3.13"
+dependencies = ["ai-r2>=1.6,<2", "ai-data>=1.0,<2"]   # ai-data: ai-r2 needs it, so list it
+
+[dependency-groups]
+dev = ["pytest>=8.0.0"]
+
+[tool.uv]
+package = false
+
+# The shared AI-repo packages, as the released wheels committed here (vendor/README.md).
+[tool.uv.sources]
+ai-r2 = { path = "../../vendor/wheels/ai_r2-1.6.0-py3-none-any.whl" }
+ai-data = { path = "../../vendor/wheels/ai_data-1.0.0-py3-none-any.whl" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
