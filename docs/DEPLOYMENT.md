@@ -152,6 +152,21 @@ Validate the merged config before deploying:
 podman-compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml config
 ```
 
+### Every container runs an init process
+
+Every service sets `init: true`, so podman runs a small init process (catatonit)
+as PID 1. Without it, PID 1 is the app itself (celery, crond, ...), which never
+collects dead child processes. Each health check run through `podman exec`
+leaves one behind, and each keeps a kernel session keyring, until the podman
+VM hits `kernel.keys.maxkeys` and no container can start or run a health
+check (`crun: join keyctl: Disk quota exceeded`; #36). A test
+(`apps/api/tests/test_compose_init.py`) fails if a service, in the dev or the
+prod file set, lacks it. A service defined only in an override file must set
+it there.
+
+To check a running host, after a few hours, there should be no dead
+processes: `ps -eo ppid,stat,comm | awk '$2 ~ /Z/'` (run on the podman VM).
+
 ### What production changes vs dev
 
 - No bind mounts — containers run the code baked in at build time

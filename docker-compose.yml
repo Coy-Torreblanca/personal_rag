@@ -13,6 +13,7 @@ services:
   postgres:
     image: docker.io/pgvector/pgvector:pg16
     container_name: 30ai-postgres
+    init: true # see docs/DEPLOYMENT.md, "Every container runs an init process"
     environment:
       POSTGRES_USER: ${DB_USER:-30ai_user}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-30ai_password}
@@ -30,6 +31,7 @@ services:
   redis:
     image: docker.io/library/redis:7-alpine
     container_name: 30ai-redis
+    init: true # see docs/DEPLOYMENT.md, "Every container runs an init process"
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
@@ -46,6 +48,7 @@ services:
       context: .
       dockerfile: ./apps/workers/Dockerfile
     container_name: 30ai-workers
+    init: true # see docs/DEPLOYMENT.md, "Every container runs an init process"
     environment:
       DATABASE_URL: postgresql://${DB_USER:-30ai_user}:${DB_PASSWORD:-30ai_password}@postgres:5432/${DB_NAME:-30ai_db}
       REDIS_URL: redis://redis:6379/0
@@ -79,6 +82,7 @@ services:
       context: .
       dockerfile: ./apps/api/Dockerfile
     container_name: 30ai-api
+    init: true # see docs/DEPLOYMENT.md, "Every container runs an init process"
     environment:
       DATABASE_URL: postgresql://${DB_USER:-30ai_user}:${DB_PASSWORD:-30ai_password}@postgres:5432/${DB_NAME:-30ai_db}
       REDIS_URL: redis://redis:6379/0
@@ -112,6 +116,7 @@ services:
       context: ./apps/web
       dockerfile: Dockerfile
     container_name: 30ai-web
+    init: true # see docs/DEPLOYMENT.md, "Every container runs an init process"
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
       NEXT_PUBLIC_ENVIRONMENT: production
