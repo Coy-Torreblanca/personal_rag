@@ -16,6 +16,10 @@ repo. Their paths about `agents/<agent>/` folders mean this repo's root.
 
 ## Specific to this repo
 
+- **Charter.** `SERVICE.md` starts with this service's charter. Push back on a
+  request that falls under its "Is not"; it changes only through a decision
+  record Coy approves (`decisions/0005-service-charter.md`).
+
 - **Only the owner merges into `master`.** GitHub enforces it
   (`decisions/0002-only-the-owner-merges.md`). Work on a branch, open the
   pull request as `CoysAI`, get it reviewed, and leave the merge to them.
@@ -40,7 +44,7 @@ repo. Their paths about `agents/<agent>/` folders mean this repo's root.
 A partial list, known on 2026-12-07; fix when the area is reworked.
 
 - Compose and secrets: `.env.prod` sits in the checkout, not under
-  `~/.config/ai-services/`; there is no `SERVICE.md` or `RUNBOOK.md`.
+  `~/.config/ai-services/`; there is no full `SERVICE.md` (only its charter) or `RUNBOOK.md`.
 - `docker-compose.yml` has a fallback database password.
 - The Python version differs between components, and from the AI repo's.
 - There is no `LOG.md`; the hand-off record is "Current state" below and the
