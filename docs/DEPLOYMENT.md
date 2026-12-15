@@ -179,6 +179,24 @@ processes: `ps -eo ppid,stat,comm | awk '$2 ~ /Z/'` (run on the podman VM).
   mount in dev and prod** (gitignored; back it up separately)
 - Services restart automatically (`restart: unless-stopped`)
 
+## Backup of the file bucket
+
+A nightly job (`files-backup`, 04:15) copies the file bucket into a staging folder and snapshots it with restic
+into a second bucket, `personal-rag-backup`, keeping 7 daily and 4 weekly snapshots. Why and how it is built:
+`decisions/0005-file-bucket-backup.md`. How to check it, restore a file as of a day and move it to another host:
+`packages/files-backup/RUNBOOK.md`.
+
+Before the first start on a host, create the env file the compose service reads (names in
+`packages/files-backup/files-backup.env.example`; mode 600; it lives outside the repo, next to the other services'
+secrets) and the staging folder:
+
+```bash
+mkdir -p ~/.config/ai-services/personal-rag ~/services-data/personal-rag/files-backup/staging
+```
+
+Without the env file `podman-compose ... -f docker-compose.prod.yml up` fails for every service. Build it like the
+others, one at a time: `podman-compose ... up -d --build files-backup`.
+
 ## Testing
 
 Run the following to load env vars in this terminal.

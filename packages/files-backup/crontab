@@ -1,0 +1,8 @@
+# Backup of the file bucket (TZ from the compose file). Standard line (AI repo standards/jobs.md): the env
+# snapshot, flock -n, timeout, an `ai-r2 run` that takes the lock and writes the job's heartbeat. The logic
+# is in files_backup.py, which is tested; this file holds only the schedule.
+# 04:15 every day: sync the bucket into /staging, snapshot it, prune (7 daily, 4 weekly). Not 01:00-03:00,
+# so a night the clocks change cannot skip or repeat it.
+15 4 * * * . /root/project_env.sh && flock -n /tmp/files-backup.lock timeout 7200 ai-r2 run --service personal-rag --job files-backup -- files-backup run > /proc/1/fd/1 2>&1
+# Sunday 05:30: restic check of the snapshot repository.
+30 5 * * 0 . /root/project_env.sh && flock -n /tmp/files-check.lock timeout 3600 ai-r2 run --service personal-rag --job files-check -- files-backup check > /proc/1/fd/1 2>&1
